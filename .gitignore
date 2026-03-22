@@ -1,0 +1,45 @@
+# Environment
+.env
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# Model cache (can be large)
+~/.cache/huggingface/
+
+# Uploads / temp
+/tmp/a5_uploads/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Proofs (add manually before submission)
+proofs/*.mp4
+
+# Large binaries and installers
+*.deb
+bin/
+grafana_11.0.0_amd64.deb
+
+# Grafana data
+bin/grafana/bin/grafana_data/
+
+node_exporter/bin
+
+bin/grafana/bin/grafana
+bin/prometheus_server/prometheus
+bin/prometheus_server/promtool
+grafana_11.0.0_amd64.deb

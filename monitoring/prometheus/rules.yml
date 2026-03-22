@@ -1,0 +1,350 @@
+groups:
+
+# ══════════════════════════════════════════════════════════════════════════════
+# RECORDING RULES
+# Pre-compute expensive queries so Grafana dashboards stay fast.
+# ══════════════════════════════════════════════════════════════════════════════
+
+  - name: imagecap_recording_rules
+    interval: 15s
+    rules:
+
+      # Per-mode request rate (req/s over last 2 min)
+      - record: job:imagecap_request_rate:rate2m
+        expr: |
+          sum by (mode) (
+            rate(imagecap_requests_total[2m])
+          )
+
+      # Per-mode error rate (errors/s over last 2 min)
+      - record: job:imagecap_error_rate:rate2m
+        expr: |
+          sum by (mode, error_type) (
+            rate(imagecap_errors_total[2m])
+          )
+
+      # Error ratio (errors / requests), per mode
+      - record: job:imagecap_error_ratio:rate2m
+        expr: |
+          sum by (mode) (rate(imagecap_errors_total[2m]))
+          /
+          (sum by (mode) (rate(imagecap_requests_total[2m])) > 0)
+
+      # 95th-percentile inference latency per mode
+      - record: job:imagecap_inference_latency_p95:rate5m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (mode, le) (
+              rate(imagecap_inference_latency_seconds_bucket[5m])
+            )
+          )
+
+      # 50th-percentile (median) inference latency per mode
+      - record: job:imagecap_inference_latency_p50:rate5m
+        expr: |
+          histogram_quantile(0.50,
+            sum by (mode, le) (
+              rate(imagecap_inference_latency_seconds_bucket[5m])
+            )
+          )
+
+      # Average inference latency per mode
+      - record: job:imagecap_inference_latency_avg:rate5m
+        expr: |
+          sum by (mode) (rate(imagecap_inference_latency_seconds_sum[5m]))
+          /
+          (sum by (mode) (rate(imagecap_inference_latency_seconds_count[5m])) > 0)
+
+      # Overall image throughput (images/s across all modes)
+      - record: job:imagecap_throughput:rate2m
+        expr: |
+          sum(rate(imagecap_images_processed_total[2m]))
+
+      # Node CPU usage percent (1 - idle), averaged over all CPUs
+      - record: job:node_cpu_usage_percent:rate2m
+        expr: |
+          100 - (
+            avg by (instance) (
+              rate(node_cpu_seconds_total{mode="idle"}[2m])
+            ) * 100
+          )
+
+      # Node memory used percent
+      - record: job:node_memory_used_percent:current
+        expr: |
+          100 * (
+            1 - (
+              node_memory_MemAvailable_bytes
+              / node_memory_MemTotal_bytes
+            )
+          )
+
+      # Node disk usage percent (root filesystem)
+      - record: job:node_disk_used_percent:current
+        expr: |
+          100 * (
+            1 - (
+              node_filesystem_avail_bytes{mountpoint="/", fstype!="tmpfs"}
+              / node_filesystem_size_bytes{mountpoint="/", fstype!="tmpfs"}
+            )
+          )
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ALERTING RULES
+# ══════════════════════════════════════════════════════════════════════════════
+
+  # ── Application health ─────────────────────────────────────────────────────
+  - name: imagecap_app_health
+    rules:
+
+      - alert: AppDown
+        expr: up{job="imagecap_app"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          team: app
+        annotations:
+          summary: "ImageCap application is DOWN"
+          description: >
+            The /metrics endpoint on {{ $labels.instance }} has been unreachable
+            for more than 30 seconds. The Streamlit app may have crashed.
+          runbook: "Restart with ./scripts/run_app.sh"
+
+      - alert: NodeExporterDown
+        expr: up{job="node_exporter"} == 0
+        for: 1m
+        labels:
+          severity: warning
+          team: infra
+        annotations:
+          summary: "node_exporter is DOWN on {{ $labels.instance }}"
+          description: >
+            System metrics are no longer being collected. Run
+            ./node_exporter/run_node_exporter.sh to restart.
+
+  # ── Error rate alerts ──────────────────────────────────────────────────────
+  - name: imagecap_errors
+    rules:
+
+      - alert: HighErrorRate
+        expr: job:imagecap_error_ratio:rate2m > 0.10
+        for: 2m
+        labels:
+          severity: warning
+          team: app
+        annotations:
+          summary: "High error ratio in {{ $labels.mode }} mode ({{ $value | humanizePercentage }})"
+          description: >
+            More than 10% of {{ $labels.mode }} requests have been failing for
+            the last 2 minutes. Current ratio: {{ $value | humanizePercentage }}.
+            Check inference.py or model availability.
+
+      - alert: CriticalErrorRate
+        expr: job:imagecap_error_ratio:rate2m > 0.40
+        for: 1m
+        labels:
+          severity: critical
+          team: app
+        annotations:
+          summary: "CRITICAL — {{ $labels.mode }} error rate above 40%"
+          description: >
+            {{ $value | humanizePercentage }} of {{ $labels.mode }} requests
+            are failing. Immediate investigation required.
+
+      - alert: ErrorSpike
+        expr: |
+          increase(imagecap_errors_total[5m]) > 10
+        for: 0m
+        labels:
+          severity: warning
+          team: app
+        annotations:
+          summary: "Error spike: {{ $value }} errors in 5 min (mode={{ $labels.mode }})"
+          description: >
+            A sudden spike of {{ $value }} errors of type {{ $labels.error_type }}
+            was detected in the last 5 minutes.
+
+  # ── Latency alerts ─────────────────────────────────────────────────────────
+  - name: imagecap_latency
+    rules:
+
+      - alert: HighInferenceLatency
+        # Fires when p95 latency exceeds 15 s for single mode
+        # Threshold justified: BLIP-base on CPU typically runs 3–8 s;
+        # 15 s is ~2× the observed 95th percentile baseline.
+        expr: |
+          histogram_quantile(0.95,
+            sum by (mode, le) (
+              rate(imagecap_inference_latency_seconds_bucket[5m])
+            )
+          ) > 15
+        for: 3m
+        labels:
+          severity: warning
+          team: app
+        annotations:
+          summary: "p95 inference latency > 15s (mode={{ $labels.mode }})"
+          description: >
+            The 95th-percentile inference latency for {{ $labels.mode }} mode
+            has exceeded 15 seconds for 3 consecutive minutes.
+            Current p95: {{ $value | humanizeDuration }}.
+
+      - alert: InferenceLatencyAnomaly
+        # Fires when current p95 is > 3× the 30-min rolling average p50
+        # AI-generated PromQL — prompt: "alert when p95 latency is more than 3x the rolling p50 baseline"
+        expr: |
+          (
+            histogram_quantile(0.95,
+              sum by (mode, le) (rate(imagecap_inference_latency_seconds_bucket[5m]))
+            )
+          )
+          >
+          3 * (
+            histogram_quantile(0.50,
+              sum by (mode, le) (rate(imagecap_inference_latency_seconds_bucket[30m]))
+            )
+          )
+        for: 2m
+        labels:
+          severity: warning
+          team: app
+        annotations:
+          summary: "Latency anomaly: p95 is >3× the 30-min p50 baseline (mode={{ $labels.mode }})"
+          description: >
+            The current p95 latency ({{ $value | humanizeDuration }}) is more than
+            3× the 30-minute rolling median baseline, suggesting a model slowdown
+            or resource contention.
+
+  # ── Resource (system) alerts ───────────────────────────────────────────────
+  - name: system_resources
+    rules:
+
+      - alert: HighCPUUsage
+        # Threshold: 80% — justified by observing that BLIP bulk inference
+        # on this machine peaks at ~65–70% CPU; 80% leaves headroom before
+        # the OS scheduler starts throttling.
+        expr: job:node_cpu_usage_percent:rate2m > 80
+        for: 2m
+        labels:
+          severity: warning
+          team: infra
+        annotations:
+          summary: "CPU usage above 80% on {{ $labels.instance }}"
+          description: >
+            CPU has been above 80% for more than 2 minutes.
+            Current: {{ $value | humanize }}%.
+            Check for runaway bulk inference jobs.
+
+      - alert: CriticalCPUUsage
+        expr: job:node_cpu_usage_percent:rate2m > 95
+        for: 1m
+        labels:
+          severity: critical
+          team: infra
+        annotations:
+          summary: "CRITICAL — CPU above 95% on {{ $labels.instance }}"
+          description: >
+            CPU is critically overloaded ({{ $value | humanize }}%).
+            New requests will experience severe latency degradation.
+
+      - alert: HighMemoryUsage
+        expr: job:node_memory_used_percent:current > 85
+        for: 2m
+        labels:
+          severity: warning
+          team: infra
+        annotations:
+          summary: "Memory usage above 85% on {{ $labels.instance }}"
+          description: >
+            System memory is {{ $value | humanize }}% used.
+            The model may be evicted from RAM causing reload delays.
+
+      - alert: CriticalMemoryUsage
+        expr: job:node_memory_used_percent:current > 95
+        for: 1m
+        labels:
+          severity: critical
+          team: infra
+        annotations:
+          summary: "CRITICAL — Memory above 95% on {{ $labels.instance }}"
+          description: >
+            Only {{ 100 - $value | humanize }}% memory remaining.
+            OOM kill likely imminent.
+
+      - alert: HighDiskUsage
+        expr: job:node_disk_used_percent:current > 85
+        for: 5m
+        labels:
+          severity: warning
+          team: infra
+        annotations:
+          summary: "Disk usage above 85% on {{ $labels.instance }}"
+          description: >
+            Root filesystem is {{ $value | humanize }}% full.
+            Uploaded ZIPs and model cache may fill the disk.
+
+      - alert: AppMemoryLeak
+        # Fires if the app process RSS grows by more than 500 MB in 10 minutes
+        expr: |
+          increase(imagecap_memory_usage_bytes[10m]) > 524288000
+        for: 0m
+        labels:
+          severity: warning
+          team: app
+        annotations:
+          summary: "Possible memory leak in ImageCap app"
+          description: >
+            App RSS memory grew by more than 500 MB in the last 10 minutes.
+            Current RSS: {{ $value | humanize1024 }}B.
+
+  # ── Throughput / capacity alerts ───────────────────────────────────────────
+  - name: imagecap_capacity
+    rules:
+
+      - alert: BulkQueueBacklog
+        expr: imagecap_bulk_queue_size > 50
+        for: 1m
+        labels:
+          severity: warning
+          team: app
+        annotations:
+          summary: "Bulk queue backlog: {{ $value }} images waiting"
+          description: >
+            More than 50 images have been queued for bulk processing for over
+            1 minute. This may indicate the CPU is overloaded.
+
+      - alert: NoThroughputDuringBusinessHours
+        # Mon-Fri 9am-6pm — fires if no images processed for 15 min
+        # (useful to detect silent crashes during demo/eval)
+        expr: |
+          (
+            (day_of_week() > 0) and (day_of_week() < 6)
+            and (hour() >= 9) and (hour() < 18)
+          )
+          and
+          (
+            rate(imagecap_images_processed_total[15m]) == 0
+          )
+        for: 15m
+        labels:
+          severity: info
+          team: app
+        annotations:
+          summary: "No images processed in 15 minutes during business hours"
+          description: >
+            Zero images have been captioned in the last 15 minutes.
+            This may indicate the app is idle, crashed, or stuck.
+
+      - alert: ActiveRequestsStuck
+        # If active_requests > 0 for more than 5 minutes straight, a request may be hung
+        expr: imagecap_active_requests > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: app
+        annotations:
+          summary: "{{ $value }} request(s) have been active for >5 minutes"
+          description: >
+            imagecap_active_requests has been non-zero for over 5 minutes,
+            suggesting a hung or deadlocked inference call.

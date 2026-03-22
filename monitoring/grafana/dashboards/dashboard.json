@@ -1,0 +1,517 @@
+{
+  "__inputs": [],
+  "__requires": [
+    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1, "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true, "hide": true, "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts", "type": "dashboard"
+      }
+    ]
+  },
+  "description": "End-to-end observability for the ImageCap AI captioning app: application health, throughput, inference latency, error rates, and correlated system resource utilisation.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "▶  Application Health",
+      "type": "row"
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Shows whether the ImageCap /metrics endpoint is currently reachable by Prometheus (1 = UP, 0 = DOWN).",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            { "options": { "0": { "color": "red",   "index": 0, "text": "DOWN" },
+                           "1": { "color": "green", "index": 1, "text": "UP"   } },
+              "type": "value" }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null }, { "color": "green", "value": 1 }
+          ]},
+          "unit": "short"
+        }
+      },
+      "gridPos": { "h": 4, "w": 3, "x": 0, "y": 1 },
+      "id": 1,
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "center", "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto" },
+      "title": "App Status",
+      "description": "1 = reachable; 0 = scrape failed",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "expr": "up{job=\"imagecap_app\"}", "legendFormat": "App", "refId": "A" }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Whether node_exporter (system metrics) is reachable.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            { "options": { "0": { "color": "red", "index": 0, "text": "DOWN" },
+                           "1": { "color": "green", "index": 1, "text": "UP" } },
+              "type": "value" }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null }, { "color": "green", "value": 1 }
+          ]},
+          "unit": "short"
+        }
+      },
+      "gridPos": { "h": 4, "w": 3, "x": 3, "y": 1 },
+      "id": 2,
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "center",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "title": "Node Exporter Status",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "expr": "up{job=\"node_exporter\"}", "legendFormat": "Node", "refId": "A" }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Total images successfully captioned since the app started (all modes combined).",
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] },
+          "unit": "short" }
+      },
+      "gridPos": { "h": 4, "w": 3, "x": 6, "y": 1 },
+      "id": 3,
+      "options": { "colorMode": "background", "graphMode": "area", "justifyMode": "center",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "title": "Total Images Captioned",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "expr": "sum(imagecap_images_processed_total)", "legendFormat": "Total", "refId": "A" }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Total errors recorded since app start.",
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 1 }, { "color": "red", "value": 10 }
+          ]},
+          "unit": "short" }
+      },
+      "gridPos": { "h": 4, "w": 3, "x": 9, "y": 1 },
+      "id": 4,
+      "options": { "colorMode": "background", "graphMode": "area", "justifyMode": "center",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "title": "Total Errors",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "expr": "sum(imagecap_errors_total)", "legendFormat": "Errors", "refId": "A" }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Number of caption requests currently being processed (should stay near 0 except during active inference).",
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 3 }, { "color": "red", "value": 8 }
+          ]},
+          "unit": "short" }
+      },
+      "gridPos": { "h": 4, "w": 3, "x": 12, "y": 1 },
+      "id": 5,
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "center",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "title": "Active Requests",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "expr": "imagecap_active_requests", "legendFormat": "Active", "refId": "A" }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Resident Set Size (RAM) consumed by the Streamlit process. A steadily rising value may indicate a memory leak.",
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 1073741824 }, { "color": "red", "value": 2147483648 }
+          ]},
+          "unit": "bytes" }
+      },
+      "gridPos": { "h": 4, "w": 3, "x": 15, "y": 1 },
+      "id": 6,
+      "options": { "colorMode": "background", "graphMode": "area", "justifyMode": "center",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "title": "App Memory (RSS)",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "expr": "imagecap_memory_usage_bytes", "legendFormat": "RSS", "refId": "A" }]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "How long the model took to load into CPU memory on startup (one-shot gauge).",
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 30 }, { "color": "red", "value": 60 }
+          ]},
+          "unit": "s" }
+      },
+      "gridPos": { "h": 4, "w": 3, "x": 18, "y": 1 },
+      "id": 7,
+      "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "center",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+      "title": "Model Load Time",
+      "type": "stat",
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "expr": "imagecap_model_load_duration_seconds", "legendFormat": "Load time", "refId": "A" }]
+    },
+
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 101,
+      "title": "▶  Throughput & Request Rates",
+      "type": "row"
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Rate of images successfully captioned per second, broken down by mode (single vs bulk). A drop here while errors spike indicates inference failures.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisLabel": "Images / second", "axisPlacement": "auto", "drawStyle": "line",
+            "fillOpacity": 15, "lineInterpolation": "smooth", "lineWidth": 2, "pointSize": 5,
+            "showPoints": "never", "spanNulls": true },
+          "unit": "short"
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "bulk"   }, "properties": [{ "id": "color", "value": { "fixedColor": "#0077b6", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "single" }, "properties": [{ "id": "color", "value": { "fixedColor": "#2dc653", "mode": "fixed" } }] }
+        ]
+      },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 6 },
+      "id": 10,
+      "options": { "legend": { "calcs": ["mean","max"], "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" } },
+      "title": "Image Throughput by Mode (images/s)",
+      "type": "timeseries",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum by (mode) (rate(imagecap_images_processed_total[2m]))",
+          "legendFormat": "{{mode}}", "refId": "A" }
+      ]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Fraction of requests that resulted in an error, by mode. Values above 10% trigger a warning alert; above 40% trigger a critical alert.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisLabel": "Error ratio (0–1)", "axisPlacement": "auto", "drawStyle": "line",
+            "fillOpacity": 20, "lineInterpolation": "smooth", "lineWidth": 2, "pointSize": 5, "showPoints": "never", "spanNulls": true },
+          "max": 1, "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 0.10 }, { "color": "red", "value": 0.40 }
+          ]},
+          "unit": "percentunit"
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "bulk"   }, "properties": [{ "id": "color", "value": { "fixedColor": "#e76f51", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "single" }, "properties": [{ "id": "color", "value": { "fixedColor": "#e63946", "mode": "fixed" } }] }
+        ]
+      },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 6 },
+      "id": 11,
+      "options": { "legend": { "calcs": ["mean","max"], "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" } },
+      "title": "Error Ratio by Mode (fraction of requests)",
+      "type": "timeseries",
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "job:imagecap_error_ratio:rate2m",
+          "legendFormat": "{{mode}}", "refId": "A" }
+      ]
+    },
+
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 13 },
+      "id": 102,
+      "title": "▶  Inference Latency",
+      "type": "row"
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "p50 (median), p95, and p99 inference latency over time. The 15-second alert threshold is marked in red. Latency spikes that correlate with CPU spikes (row below) confirm hardware saturation as the root cause.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisLabel": "Latency (seconds)", "axisPlacement": "auto", "drawStyle": "line",
+            "fillOpacity": 10, "lineInterpolation": "smooth", "lineWidth": 2, "pointSize": 4, "showPoints": "never", "spanNulls": true },
+          "unit": "s",
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 8 }, { "color": "red", "value": 15 }
+          ]}
+        },
+        "overrides": [
+          { "matcher": { "id": "byRegexp", "options": "p50.*" }, "properties": [{ "id": "color", "value": { "fixedColor": "#2dc653", "mode": "fixed" } }] },
+          { "matcher": { "id": "byRegexp", "options": "p95.*" }, "properties": [{ "id": "color", "value": { "fixedColor": "#f4a261", "mode": "fixed" } }] },
+          { "matcher": { "id": "byRegexp", "options": "p99.*" }, "properties": [{ "id": "color", "value": { "fixedColor": "#e63946", "mode": "fixed" } }] }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 16, "x": 0, "y": 14 },
+      "id": 20,
+      "options": { "legend": { "calcs": ["mean","max","last"], "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" } },
+      "title": "Inference Latency Percentiles by Mode (seconds)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum by (mode,le) (rate(imagecap_inference_latency_seconds_bucket[5m])))",
+          "legendFormat": "p50 — {{mode}}", "refId": "A" },
+        { "expr": "histogram_quantile(0.95, sum by (mode,le) (rate(imagecap_inference_latency_seconds_bucket[5m])))",
+          "legendFormat": "p95 — {{mode}}", "refId": "B" },
+        { "expr": "histogram_quantile(0.99, sum by (mode,le) (rate(imagecap_inference_latency_seconds_bucket[5m])))",
+          "legendFormat": "p99 — {{mode}}", "refId": "C" }
+      ]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Heat-map of inference latency bucket distribution. Darker cells indicate more images fell into that latency bucket during that time window.",
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "scheme" }, "custom": { "hideFrom": { "legend": false, "tooltip": false, "viz": false }, "scaleDistribution": { "type": "linear" } },
+          "unit": "s" }
+      },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 14 },
+      "id": 21,
+      "options": {
+        "calculate": false,
+        "cellGap": 1,
+        "color": { "exponent": 0.5, "fill": "#0077b6", "min": 0, "mode": "scheme", "reverse": false, "scale": "exponential", "scheme": "Viridis", "steps": 64 },
+        "exemplars": { "color": "rgba(255,255,255,0.3)" },
+        "filterValues": { "le": 1e-9 },
+        "legend": { "show": true },
+        "rowsFrame": { "layout": "auto" },
+        "tooltip": { "mode": "single", "showColorScale": false, "yHistogram": false },
+        "yAxis": { "axisLabel": "Latency bucket (s)", "axisPlacement": "left", "reverse": false, "unit": "s" }
+      },
+      "title": "Latency Distribution Heatmap",
+      "type": "heatmap",
+      "targets": [
+        { "expr": "sum by (le) (rate(imagecap_inference_latency_seconds_bucket[5m]))",
+          "format": "heatmap", "legendFormat": "{{le}}", "refId": "A" }
+      ]
+    },
+
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 22 },
+      "id": 103,
+      "title": "▶  System Resources (CPU · Memory · Disk) — correlated with app load",
+      "type": "row"
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Overall CPU utilisation of the host machine (all cores averaged). Overlaid with the image throughput rate so bulk-upload-driven CPU spikes are immediately visible. Alert threshold: 80%.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisLabel": "CPU %", "axisPlacement": "left", "drawStyle": "line",
+            "fillOpacity": 25, "lineInterpolation": "smooth", "lineWidth": 2, "pointSize": 4,
+            "showPoints": "never", "spanNulls": true },
+          "max": 100, "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 80 }, { "color": "red", "value": 95 }
+          ]},
+          "unit": "percent"
+        }
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 23 },
+      "id": 30,
+      "options": { "legend": { "calcs": ["mean","max"], "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" } },
+      "title": "Host CPU Utilisation (%)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[2m])) * 100)",
+          "legendFormat": "CPU %", "refId": "A" },
+        { "expr": "sum(rate(imagecap_images_processed_total[2m])) * 10",
+          "legendFormat": "Throughput ×10 (overlay)", "refId": "B" }
+      ]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "System RAM and the app-process RSS over time. Correlates model-load events and bulk-processing peaks with memory consumption.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisLabel": "Bytes", "axisPlacement": "auto", "drawStyle": "line",
+            "fillOpacity": 15, "lineInterpolation": "smooth", "lineWidth": 2, "pointSize": 4, "showPoints": "never", "spanNulls": true },
+          "unit": "bytes"
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Used RAM" }, "properties": [{ "id": "color", "value": { "fixedColor": "#0077b6", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "App RSS"  }, "properties": [{ "id": "color", "value": { "fixedColor": "#e63946", "mode": "fixed" } }] }
+        ]
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 23 },
+      "id": 31,
+      "options": { "legend": { "calcs": ["mean","max"], "displayMode": "table", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" } },
+      "title": "Memory — System Used vs App RSS (bytes)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
+          "legendFormat": "Used RAM", "refId": "A" },
+        { "expr": "imagecap_memory_usage_bytes",
+          "legendFormat": "App RSS", "refId": "B" }
+      ]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Disk usage on the root filesystem. Large ZIP uploads temporarily spike I/O and can fill the disk if uncleaned. Alert threshold: 85%.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null }, { "color": "orange", "value": 70 }, { "color": "red", "value": 85 }
+          ]},
+          "unit": "percentunit", "max": 1, "min": 0
+        }
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 23 },
+      "id": 32,
+      "options": {
+        "minVizHeight": 75, "minVizWidth": 75,
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showThresholdLabels": true, "showThresholdMarkers": true,
+        "text": {}
+      },
+      "title": "Disk Usage — Root Filesystem (%)",
+      "type": "gauge",
+      "targets": [
+        { "expr": "1 - (node_filesystem_avail_bytes{mountpoint=\"/\",fstype!=\"tmpfs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!=\"tmpfs\"})",
+          "legendFormat": "Disk used", "refId": "A" }
+      ]
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Per-core CPU breakdown. Useful for confirming that single-threaded PyTorch inference saturates one core while others remain idle — expected behaviour on CPU-only deployments.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "axisLabel": "CPU %", "axisPlacement": "auto", "drawStyle": "line",
+            "fillOpacity": 8, "lineInterpolation": "smooth", "lineWidth": 1, "pointSize": 3, "showPoints": "never", "spanNulls": true },
+          "max": 100, "min": 0, "unit": "percent"
+        }
+      },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 30 },
+      "id": 33,
+      "options": { "legend": { "calcs": ["mean","max"], "displayMode": "table", "placement": "right" },
+        "tooltip": { "mode": "multi", "sort": "none" } },
+      "title": "Per-Core CPU Utilisation (%) — Single-Thread Saturation Check",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "100 - (rate(node_cpu_seconds_total{mode=\"idle\"}[2m]) * 100)",
+          "legendFormat": "CPU {{cpu}}", "refId": "A" }
+      ]
+    },
+
+
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 36 },
+      "id": 104,
+      "title": "▶  Alert Events",
+      "type": "row"
+    },
+
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Live table of all currently FIRING Prometheus alerts with their severity, labels, and how long they have been active. Use this as a quick triage surface.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "custom": { "align": "left", "displayMode": "auto" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "severity" },
+            "properties": [
+              { "id": "custom.displayMode", "value": "color-background" },
+              { "id": "mappings", "value": [
+                  { "options": { "critical": { "color": "red",    "index": 0 },
+                                 "warning":  { "color": "orange", "index": 1 },
+                                 "info":     { "color": "blue",   "index": 2 } },
+                    "type": "value" }
+              ]}
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 37 },
+      "id": 40,
+      "options": {
+        "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false },
+        "showHeader": true,
+        "sortBy": [{ "desc": true, "displayName": "Value" }]
+      },
+      "title": "Firing Alerts — Live Triage Table",
+      "transformations": [
+        { "id": "labelsToFields", "options": { "mode": "columns" } },
+        { "id": "organize", "options": {
+            "excludeByName": { "__name__": true, "job": true, "instance": true },
+            "renameByName": { "alertname": "Alert", "severity": "Severity", "team": "Team" }
+          }
+        }
+      ],
+      "type": "table",
+      "targets": [
+        { "expr": "ALERTS{alertstate=\"firing\"}",
+          "legendFormat": "{{alertname}} — {{severity}}", "refId": "A",
+          "instant": true }
+      ]
+    }
+
+  ],
+
+  "refresh": "5s",
+  "schemaVersion": 38,
+  "tags": ["imagecap", "a5", "observability", "prometheus"],
+  "templating": { "list": [] },
+  "time": { "from": "now-30m", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "ImageCap — Observability Dashboard",
+  "uid": "imagecap-a5-v1",
+  "version": 1,
+  "weekStart": ""
+}

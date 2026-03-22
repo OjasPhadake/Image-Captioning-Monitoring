@@ -1,0 +1,15 @@
+# ── Core app ──────────────────────────────────────────────────────────────────
+streamlit>=1.35.0
+Pillow>=10.0.0
+ 
+# ── AI / ML ───────────────────────────────────────────────────────────────────
+torch>=2.2.0           # CPU-only build is fine; pip installs CPU by default
+transformers>=4.40.0
+sentencepiece>=0.2.0   # needed by some tokenizers
+ 
+# ── Observability ─────────────────────────────────────────────────────────────
+prometheus_client>=0.20.0
+psutil>=5.9.0
+ 
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dotenv>=1.0.0
