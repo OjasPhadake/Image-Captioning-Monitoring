@@ -1,4 +1,6 @@
 # ImageCap — AI Image Captioning with Full Observability
+## Author: Ojas Phadake
+### Roll No: CH22B007
 
 **DA5402 Assignment 5 · Observability with Prometheus & Grafana**
 
