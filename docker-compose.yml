@@ -1,0 +1,124 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# docker-compose.yml — ImageCap Observability Stack
+#
+# Starts all 5 services in the correct order with health checks.
+# The Streamlit app and model weights are NOT containerised here
+# because BLIP-base requires ~4 GB of RAM and a large image build.
+# Run the app natively and point Docker services at host network.
+#
+# Usage (Linux):
+#   docker compose up -d
+#   docker compose logs -f
+#   docker compose down
+#
+# Note: The app (Streamlit + metrics) must be running natively:
+#   ./scripts/run_app.sh
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: "3.9"
+
+networks:
+  imagecap:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:
+
+services:
+
+  # ── node_exporter ───────────────────────────────────────────────────────────
+  node_exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: imagecap_node_exporter
+    restart: unless-stopped
+    network_mode: host           # host network so it sees real CPU/RAM/Disk
+    pid: host
+    command:
+      - "--web.listen-address=:9100"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+      - "--collector.disable-defaults"
+      - "--collector.cpu"
+      - "--collector.meminfo"
+      - "--collector.filesystem"
+      - "--collector.diskstats"
+      - "--collector.netdev"
+      - "--collector.loadavg"
+      - "--collector.uname"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9100/metrics"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ── prometheus ──────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: imagecap_prometheus
+    restart: unless-stopped
+    network_mode: host           # host network to reach :8000 and :9100
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.listen-address=:9091"
+      - "--web.enable-lifecycle"
+      - "--web.enable-admin-api"
+      - "--storage.tsdb.retention.time=15d"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - node_exporter
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9091/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ── alertmanager ────────────────────────────────────────────────────────────
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: imagecap_alertmanager
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+      - "--web.listen-address=:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./monitoring/alertmanager/templates:/etc/alertmanager/templates:ro
+      - alertmanager_data:/alertmanager
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9093/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ── grafana ─────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana-oss:11.0.0
+    container_name: imagecap_grafana
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - GF_SERVER_HTTP_PORT=3002
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_PATHS_PROVISIONING=/etc/grafana/provisioning
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3002/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5

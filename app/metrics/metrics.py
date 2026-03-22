@@ -5,7 +5,7 @@ Metric inventory
 ────────────────
 Counters (9)
   imagecap_images_processed_total        – images captioned, by mode
-  imagecap_errors_total                  – errors, by mode + error_type
+  # imagecap_errors_total                  – errors, by mode + error_type
   imagecap_requests_total                – all requests received
   imagecap_zip_files_processed_total     – ZIP files received in bulk mode
   imagecap_bytes_processed_total         – total image bytes processed
@@ -57,11 +57,11 @@ IMAGES_PROCESSED = Counter(
     ["mode", "client_ip", "session_id"],
 )
 
-ERRORS_TOTAL = Counter(
-    "imagecap_errors_total",
-    "Total errors during processing.",
-    ["mode", "error_type", "client_ip", "session_id"],
-)
+# ERRORS_TOTAL = Counter(
+#     "imagecap_errors_total",
+#     "Total errors during processing.",
+#     ["mode", "error_type", "client_ip", "session_id"],
+# )
 
 REQUESTS_TOTAL = Counter(
     "imagecap_requests_total",
