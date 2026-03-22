@@ -6,7 +6,7 @@ An end-to-end observable AI application: a CPU-only image captioning
 service (BLIP-base) instrumented with 25 Prometheus metrics, real-time
 Grafana dashboards, and automated email alerting via AlertManager.
 
-Video link: [here](link_)
+Video link: [here](proofs/dashboard_demo.mp4)
 ---
 
 ## Table of Contents
