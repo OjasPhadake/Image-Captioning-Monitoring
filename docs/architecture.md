@@ -20,7 +20,7 @@
 │         ▼                                                       │
 │  ┌──────────────────────────────────────────────────────────┐   │
 │  │  metrics/  (prometheus_client)                           │   │
-│  │  metrics.py   — 25 metric definitions                   │   │
+│  │  metrics.py   — 25 metric definitions                    │   │
 │  │  middleware.py — track_inference / track_bulk_batch      │   │
 │  └─────────────────────────┬────────────────────────────────┘   │
 │                            │ /metrics                           │
@@ -34,11 +34,11 @@
   │  (port 9100)  │  │  (port 8001)  │   │   (port 9091)   │
   │  CPU/RAM/Disk │  │  load testing │   │                 │
   └───────────────┘  └───────────────┘   │  rules.yml      │
-          │ scrape :9100                  │  recording rules│
-          └──────────────────────────────►│  alert rules    │
-                                          └────────┬────────┘
-                                                   │ firing alerts
-                                                   ▼
+          │ scrape :9100                 │  recording rules│
+          └─────────────────────────────►│  alert rules    │
+                                         └────────┬────────┘
+                                                  │ firing alerts
+                                                  ▼
                                          ┌─────────────────┐
                                          │  AlertManager   │
                                          │  (port 9093)    │

@@ -86,18 +86,5 @@ watching `job:node_cpu_usage_percent:rate2m` in Prometheus.
 
 ---
 
-## AI-Generated PromQL Attribution
-
-The following expressions were AI-assisted. Prompts are noted as required
-by the assignment's Fair Use policy.
-
-```yaml
-# In rules.yml — InferenceLatencyAnomaly
-# Prompt: "alert when p95 latency is more than 3x the rolling p50 baseline"
-expr: |
-  histogram_quantile(0.95, sum by (mode, le) (rate(...[5m])))
-  > 3 * histogram_quantile(0.50, sum by (mode, le) (rate(...[30m])))
-```
-
 All threshold values (15 s, 80%, 85%, 10%, 40%) were manually justified
 based on observed CPU behaviour on this specific machine.

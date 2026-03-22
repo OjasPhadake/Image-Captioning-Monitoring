@@ -30,8 +30,8 @@ Video link: [here](proofs/dashboard_demo.mp4)
 ## 1. Quick Start
 
 ```bash
-git clone <your-repo-url>
-cd a5-observability
+git clone https://github.com/DA5402-MLOps-JAN26/assignment-5-OjasPhadake.git
+cd assignment-5-OjasPhadake
 
 python -m venv venv
 source venv/bin/activate
@@ -95,7 +95,7 @@ pip install -r requirements.txt
 ## 3. Directory Structure
 
 ```
-a5-observability/
+assignment-5-OjasPhadake/
 │
 ├── app/                        # Streamlit application
 │   ├── main.py                 # Entry point — UI tabs, wires everything
@@ -171,7 +171,7 @@ For alert threshold justifications see [docs/alerting_logic.md](docs/alerting_lo
 | **Grafana** | 3002 | `run_grafana.sh` | Real-time dashboards |
 | **Simulator** | 8001 | `simulate_load.py` | Synthetic load (only while script runs) |
 
-> **Note:** Port 9090 is occupied by a system-wide Prometheus on this cluster.
+> **Note:** Port 9090 was occupied by a system-wide Prometheus on the system I was using.
 > Our Prometheus runs on **9091** with its own config and data directory.
 
 ---
@@ -181,8 +181,8 @@ For alert threshold justifications see [docs/alerting_logic.md](docs/alerting_lo
 ### Step 1 — Clone and install
 
 ```bash
-git clone <your-repo-url>
-cd a5-observability
+git clone https://github.com/DA5402-MLOps-JAN26/assignment-5-OjasPhadake.git
+cd assignment-5-OjasPhadake
 
 python -m venv venv
 source venv/bin/activate
@@ -385,18 +385,6 @@ curl -s "http://localhost:9091/api/v1/query?query=imagecap_images_processed_tota
 
 Should show non-zero values from both `imagecap-app` and `imagecap-simulator`.
 
-### Trigger CPU alert for screenshots
-
-```bash
-# Run 40 bulk inferences — will spike CPU above 80% on most machines
-python scripts/simulate_load.py --count 40 --mode bulk
-```
-
-Watch http://localhost:9091/alerts — `HighCPUUsage` should fire within
-2 minutes. AlertManager will send an email to your configured address.
-
----
-
 ## 8. Silence Manager — Maintenance Windows
 
 ```bash
@@ -497,11 +485,3 @@ Then start the app natively as usual:
 | [docs/alerting_logic.md](docs/alerting_logic.md) | Threshold selection justification, inhibition rules, AI-generated PromQL attribution |
 
 ---
-
-## Submission Checklist
-
-- [ ] `monitoring/grafana/dashboards/dashboard.json` — exported dashboard
-- [ ] `proofs/email_alert.png` — screenshot of received alert email
-- [ ] `proofs/alert_silence.png` — screenshot of AlertManager silence UI
-- [ ] `proofs/dashboard_demo.mp4` — 1-minute dashboard recording at 5s refresh
-- [ ] GitHub repo with all code committed
