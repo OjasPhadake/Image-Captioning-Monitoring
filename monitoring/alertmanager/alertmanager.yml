@@ -1,71 +1,47 @@
 global:
-  # How long to wait before re-sending a still-firing alert
-  resolve_timeout: 5m
+  resolve_timeout: 2m                      # mark resolved after 2 min of no firing
+  smtp_smarthost:      'sandbox.smtp.mailtrap.io:587'
+  smtp_from:           'alertmanager@imagecap.local'
+  smtp_auth_username:  'ced3c5abcb9e3d'
+  smtp_auth_password:  'c8fd6a4d07004b'
+  smtp_require_tls:    true
 
-  # ── SMTP settings (Mailtrap — swap for SendGrid/Gmail in production) ────────
-  smtp_smarthost:    'smtp.mailtrap.io:587'      # override via env / file-based secrets
-  smtp_from:         'alertmanager@imagecap.local'
-  smtp_auth_username: 'ced3c5abcb9e3d'   # replace or inject via env
-  smtp_auth_password: 'c8fd6a4d07004b'   # replace or inject via env
-  smtp_require_tls:  true
-
-# ── Notification templates ────────────────────────────────────────────────────
 templates:
-  - '/etc/alertmanager/templates/*.tmpl'
+  - 'monitoring/alertmanager/templates/*.tmpl'
 
-# ── Top-level route ───────────────────────────────────────────────────────────
 route:
-  # Default receiver for anything that doesn't match a child route
   receiver: 'email-team'
-
-  # Group alerts by these labels so one email covers all firing alerts in a group
   group_by: ['alertname', 'severity', 'team']
+  group_wait:      30s     # wait 30s to batch alerts in same group
+  group_interval:  2m      # re-notify after 2 min if group changes
+  repeat_interval: 2m      # re-send every 2 min while still firing
 
-  # Wait this long before sending the first notification for a new group
-  group_wait: 30s
-
-  # Wait this long before sending a notification about new alerts added to an
-  # already-firing group
-  group_interval: 5m
-
-  # How long to wait before re-notifying about an alert that is still firing
-  repeat_interval: 1h
-
-  # ── Child routes ─────────────────────────────────────────────────────────
   routes:
-
-    # Critical alerts → immediate, shorter repeat
     - match:
         severity: critical
       receiver: 'email-critical'
-      group_wait: 10s
-      repeat_interval: 15m
-      continue: false       # stop here if matched
+      group_wait:      10s
+      group_interval:  2m
+      repeat_interval: 2m    # critical: email every 2 min
 
-    # Warning alerts → standard flow (falls through to default)
     - match:
         severity: warning
       receiver: 'email-team'
-      repeat_interval: 30m
+      group_wait:      30s
+      group_interval:  2m
+      repeat_interval: 2m    # warning: email every 2 min
 
-    # Info / low-priority → daily digest
     - match:
         severity: info
       receiver: 'email-info'
-      repeat_interval: 6h
+      repeat_interval: 10m
 
-    # Infrastructure alerts to a dedicated receiver
     - match:
         team: infra
       receiver: 'email-infra'
-      repeat_interval: 30m
+      repeat_interval: 2m
 
-
-# ── Inhibition rules ──────────────────────────────────────────────────────────
-# Suppress lower-severity alerts when a critical one fires for the same target.
 inhibit_rules:
-
-  # If AppDown (critical) fires, suppress all other app-level warnings
   - source_match:
       severity: critical
       alertname: AppDown
@@ -73,34 +49,23 @@ inhibit_rules:
       team: app
     equal: ['instance']
 
-  # If CriticalCPUUsage fires, suppress the warning-level HighCPUUsage
   - source_match:
       alertname: CriticalCPUUsage
     target_match:
       alertname: HighCPUUsage
     equal: ['instance']
 
-  # If CriticalMemoryUsage fires, suppress HighMemoryUsage
   - source_match:
       alertname: CriticalMemoryUsage
     target_match:
       alertname: HighMemoryUsage
     equal: ['instance']
 
-  # If CriticalErrorRate fires, suppress HighErrorRate and ErrorSpike
-  - source_match:
-      alertname: CriticalErrorRate
-    target_match_re:
-      alertname: 'HighErrorRate|ErrorSpike'
-    equal: ['mode']
-
-
-# ── Receivers ─────────────────────────────────────────────────────────────────
 receivers:
 
   - name: 'email-critical'
     email_configs:
-      - to: 'YOUR_EMAIL@example.com'         # replace with your address
+      - to: 'ch22b007@smail.iitm.ac.in'
         send_resolved: true
         headers:
           Subject: '🚨 [CRITICAL] {{ .GroupLabels.alertname }} — ImageCap'
@@ -108,7 +73,7 @@ receivers:
 
   - name: 'email-team'
     email_configs:
-      - to: 'YOUR_EMAIL@example.com'
+      - to: 'ch22b007@smail.iitm.ac.in'
         send_resolved: true
         headers:
           Subject: '⚠️ [WARNING] {{ .GroupLabels.alertname }} — ImageCap'
@@ -116,7 +81,7 @@ receivers:
 
   - name: 'email-infra'
     email_configs:
-      - to: 'YOUR_EMAIL@example.com'
+      - to: 'ch22b007@smail.iitm.ac.in'
         send_resolved: true
         headers:
           Subject: '🖥️ [INFRA] {{ .GroupLabels.alertname }} — ImageCap'
@@ -124,7 +89,7 @@ receivers:
 
   - name: 'email-info'
     email_configs:
-      - to: 'YOUR_EMAIL@example.com'
+      - to: 'ch22b007@smail.iitm.ac.in'
         send_resolved: false
         headers:
           Subject: 'ℹ️ [INFO] {{ .GroupLabels.alertname }} — ImageCap'

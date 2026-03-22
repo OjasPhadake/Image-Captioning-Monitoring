@@ -1,6 +1,6 @@
 global:
   scrape_interval:     15s
-  evaluation_interval: 15s
+  evaluation_interval: 2m      # evaluate alert rules every 2 minutes
   scrape_timeout:      10s
   external_labels:
     monitor: 'imagecap-monitor'
@@ -20,7 +20,6 @@ scrape_configs:
     static_configs:
       - targets: ['localhost:9091']
 
-  # Streamlit app — always-on metrics
   - job_name: 'imagecap_app'
     static_configs:
       - targets: ['localhost:8000']
@@ -31,7 +30,6 @@ scrape_configs:
         target_label: instance
         replacement: 'imagecap-app'
 
-  # simulate_load.py — only up while the script is running
   - job_name: 'imagecap_simulator'
     static_configs:
       - targets: ['localhost:8001']
