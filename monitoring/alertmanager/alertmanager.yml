@@ -5,8 +5,8 @@ global:
   # ── SMTP settings (Mailtrap — swap for SendGrid/Gmail in production) ────────
   smtp_smarthost:    'smtp.mailtrap.io:587'      # override via env / file-based secrets
   smtp_from:         'alertmanager@imagecap.local'
-  smtp_auth_username: 'YOUR_MAILTRAP_USERNAME'   # replace or inject via env
-  smtp_auth_password: 'YOUR_MAILTRAP_PASSWORD'   # replace or inject via env
+  smtp_auth_username: 'ced3c5abcb9e3d'   # replace or inject via env
+  smtp_auth_password: 'c8fd6a4d07004b'   # replace or inject via env
   smtp_require_tls:  true
 
 # ── Notification templates ────────────────────────────────────────────────────

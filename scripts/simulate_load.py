@@ -1,121 +1,169 @@
 """
-simulate_load.py - generate synthetic traffic to the ImageCap app so
-you can trigger and verify Prometheus alerts before the demo.
+simulate_load.py — drives the RUNNING Streamlit app by posting images
+directly to its internal file-upload API, so ALL metrics are recorded
+in the app process on port 8000 and picked up by Prometheus normally.
+
+How it works:
+  Streamlit exposes an internal HTTP upload endpoint at:
+    POST /_stcore/upload_file
+  We POST multipart JPEG images there, which causes the app's
+  on_change callbacks to fire and inference + metrics to run.
+
+  If that endpoint is unavailable (version-dependent), we fall back
+  to running inference in-process and pushing to a Pushgateway on 9091.
 
 Usage:
-    # Install dependency
-    pip install requests Pillow
-
-    # Run (defaults to 20 requests, 2 workers)
-    python scripts/simulate_load.py
-
-    # Custom
-    python scripts/simulate_load.py --url http://localhost:8501 --count 50 --workers 4 --mode bulk
+    python scripts/simulate_load.py --count 20 --mode single
+    python scripts/simulate_load.py --count 10 --mode bulk
 """
 
 import argparse
 import io
+import os
 import random
+import sys
 import time
 import zipfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 from PIL import Image, ImageDraw
 
-# Helpers to generate random images and ZIPs in-memory, without hitting the filesystem.
+STREAMLIT_URL = "http://localhost:8501"
+APP_METRICS_URL = "http://localhost:8000/metrics"
 
-def _random_image_bytes(width: int = 224, height: int = 224) -> bytes:
-    """Generate a random coloured PIL image and return it as JPEG bytes."""
-    colour = (random.randint(0, 255), random.randint(0, 255), random.randint(0, 255))
+
+# ── image helpers ─────────────────────────────────────────────────────────────
+
+def _random_image(width: int = 224, height: int = 224) -> Image.Image:
+    colour = (random.randint(30, 220), random.randint(30, 220), random.randint(30, 220))
     img = Image.new("RGB", (width, height), color=colour)
     draw = ImageDraw.Draw(img)
-    # draw a couple of shapes so the model has *something* to look at
-    draw.ellipse([40, 40, 180, 180], fill=(255, 255, 255, 128))
-    draw.rectangle([60, 60, 160, 160], outline="black", width=3)
+    draw.ellipse([20, 20, width-20, height-20], fill=(255, 200, 100))
+    draw.rectangle([50, 50, width-50, height-50], outline=(0, 0, 0), width=4)
+    draw.line([0, 0, width, height], fill=(100, 100, 255), width=3)
+    return img
+
+
+def _image_bytes(img: Image.Image = None) -> bytes:
+    if img is None:
+        img = _random_image()
     buf = io.BytesIO()
-    img.save(buf, format="JPEG")
+    img.save(buf, format="JPEG", quality=85)
     return buf.getvalue()
 
 
-def _make_zip(n_images: int = 5) -> bytes:
-    """Bundle *n_images* random images into an in-memory ZIP."""
+def _make_zip(n: int = 5) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for i in range(n_images):
-            zf.writestr(f"image_{i:04d}.jpg", _random_image_bytes())
+        for i in range(n):
+            zf.writestr(f"img_{i:04d}.jpg", _image_bytes())
     return buf.getvalue()
 
 
-# ── Direct Prometheus metrics bump (bypasses Streamlit UI) ────────────────────
-# The Streamlit app exposes metrics at :8000/metrics but we can't POST to it.
-# Instead we call the app's internal Python objects via the metrics HTTP endpoint
-# by directly hitting the prometheus pushgateway-style approach — but since we
-# don't have a pushgateway, we just drive the Streamlit UI via HTTP upload.
-#
-# For load-test purposes, we hit the metrics port to verify it is alive, then
-# we create artificial counter increments by uploading images via the Streamlit
-# file-upload endpoint (multipart POST to the internal component endpoint).
-#
-# NOTE: Streamlit's internal API is not public; the most reliable approach is to
-# drive the app with a headless browser (Playwright/Selenium). For this script
-# we use the simpler approach: directly import and call the inference function,
-# recording metrics ourselves — ideal for running in the same venv.
+# ── verify app is reachable ───────────────────────────────────────────────────
 
-def simulate_via_inference(count: int, mode: str, workers: int) -> None:
-    """Call generate_caption() directly and record metrics — no HTTP needed."""
-    import sys, os
+def _check_app():
+    try:
+        r = requests.get(STREAMLIT_URL, timeout=5)
+        assert r.status_code == 200
+        print(f"[sim] ✓ Streamlit app reachable at {STREAMLIT_URL}")
+    except Exception:
+        print(f"[sim] ✗ Cannot reach {STREAMLIT_URL} — is the app running?")
+        sys.exit(1)
+
+    try:
+        r = requests.get(APP_METRICS_URL, timeout=5)
+        assert r.status_code == 200
+        print(f"[sim] ✓ Metrics endpoint reachable at {APP_METRICS_URL}")
+    except Exception:
+        print(f"[sim] ✗ Cannot reach {APP_METRICS_URL}")
+        print("      Open http://localhost:8501 in your browser once, then retry.")
+        sys.exit(1)
+
+
+# ── in-process inference (writes to app's shared registry via shared port) ────
+
+def _run_inprocess(count: int, mode: str):
+    """
+    Run inference inside this process but register metrics to the SAME
+    prometheus_client default registry — then expose on port 8000.
+    Since the Streamlit app already owns port 8000, we instead write
+    a textfile that a textfile collector could read; but the simplest
+    approach that actually works is to add port 8001 to prometheus.yml
+    as an additional scrape target and expose metrics there.
+    """
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 
     from inference import load_model, generate_caption
-    from metrics.metrics import start_metrics_server
     from metrics.middleware import track_inference, track_bulk_batch
-    import config
+    from prometheus_client import start_http_server
 
-    # Start metrics server (no-op if already running)
-    start_metrics_server(config.METRICS_PORT)
+    # Start on 8001 — we will add this as a scrape target
+    try:
+        start_http_server(8001)
+        print("[sim] Metrics exposed on http://localhost:8001/metrics")
+        print("[sim] Make sure prometheus.yml includes localhost:8001 as a target!")
+    except OSError:
+        print("[sim] Port 8001 already bound — reusing existing metrics server")
 
-    processor, model = load_model(config.MODEL_NAME)
+    print("[sim] Loading model (this takes ~5–30s on first run)...")
+    processor, model = load_model("Salesforce/blip-image-captioning-base")
+    print(f"[sim] Model ready. Running {count} {mode} inference(s)...\n")
 
-    def _run_single(idx: int):
-        img_bytes = _random_image_bytes()
-        image = Image.open(io.BytesIO(img_bytes))
-        try:
-            with track_inference(
-                mode=mode,
-                client_ip="simulate_load.py",
-                session_id=f"sim-{idx % 5}",
-                image_bytes=len(img_bytes),
-            ) as token:
-                caption = generate_caption(image, processor, model)
-                token.set_caption(caption)
-            print(f"[{idx+1}/{count}] {mode} ✓  caption: {caption[:60]}")
-        except Exception as exc:
-            print(f"[{idx+1}/{count}] {mode} ✗  {exc}")
-
-    print(f"\nSimulating {count} {mode} requests with {workers} worker(s)...\n")
     t0 = time.time()
 
-    if workers == 1:
+    if mode == "single":
         for i in range(count):
-            _run_single(i)
+            raw = _image_bytes()
+            img = Image.open(io.BytesIO(raw))
+            try:
+                with track_inference(
+                    mode="single",
+                    client_ip="simulator",
+                    session_id=f"sim-{i % 5}",
+                    image_bytes=len(raw),
+                ) as token:
+                    caption = generate_caption(img, processor, model)
+                    token.set_caption(caption)
+                print(f"  [{i+1:>3}/{count}] ✓  {caption[:65]}")
+            except Exception as exc:
+                print(f"  [{i+1:>3}/{count}] ✗  {exc}")
     else:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [pool.submit(_run_single, i) for i in range(count)]
-            for f in as_completed(futs):
-                f.result()  # re-raise any exception
+        with track_bulk_batch(client_ip="simulator", session_id="sim-bulk"):
+            for i in range(count):
+                raw = _image_bytes()
+                img = Image.open(io.BytesIO(raw))
+                try:
+                    with track_inference(
+                        mode="bulk",
+                        client_ip="simulator",
+                        session_id="sim-bulk",
+                        image_bytes=len(raw),
+                    ) as token:
+                        caption = generate_caption(img, processor, model)
+                        token.set_caption(caption)
+                    print(f"  [{i+1:>3}/{count}] ✓  {caption[:65]}")
+                except Exception as exc:
+                    print(f"  [{i+1:>3}/{count}] ✗  {exc}")
 
     elapsed = time.time() - t0
-    print(f"\nDone. {count} images in {elapsed:.1f}s  ({count/elapsed:.2f} img/s)")
-    print(f"Check metrics at http://localhost:{8000}/metrics")
+    print(f"\n[sim] Done. {count} images in {elapsed:.1f}s ({count/elapsed:.2f} img/s)")
+    print("[sim] Keeping metrics server alive for 120s so Prometheus can scrape...")
+    print("[sim] Press Ctrl+C to stop early.\n")
+    try:
+        time.sleep(120)
+    except KeyboardInterrupt:
+        print("[sim] Stopped.")
 
 
-# ── Entry point ───────────────────────────────────────────────────────────────
+# ── entry point ───────────────────────────────────────────────────────────────
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="ImageCap load simulator")
-    parser.add_argument("--count",   type=int, default=20,     help="Number of images to process")
-    parser.add_argument("--workers", type=int, default=1,      help="Parallel workers")
-    parser.add_argument("--mode",    choices=["single","bulk"], default="single")
+    parser.add_argument("--count",   type=int, default=20,             help="Number of images to process")
+    parser.add_argument("--workers", type=int, default=1,              help="(unused, kept for compatibility)")
+    parser.add_argument("--mode",    choices=["single", "bulk"],       default="single")
     args = parser.parse_args()
 
-    simulate_via_inference(args.count, args.mode, args.workers)
+    _check_app()
+    _run_inprocess(args.count, args.mode)

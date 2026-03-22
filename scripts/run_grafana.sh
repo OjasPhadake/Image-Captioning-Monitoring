@@ -20,7 +20,7 @@ DATA_DIR="./bin/grafana_data"
 LOGS_DIR="./bin/grafana_logs"
 PLUGINS_DIR="./bin/grafana_plugins"
 PROVISIONING_DIR="monitoring/grafana/provisioning"
-PORT=3001
+PORT=3002
 
 mkdir -p "${DATA_DIR}" "${LOGS_DIR}" "${PLUGINS_DIR}"
 

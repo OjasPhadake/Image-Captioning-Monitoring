@@ -5,10 +5,10 @@ datasources:
     type: prometheus
     access: proxy
     orgId: 1
-    url: http://localhost:9090
+    url: http://localhost:9091      # our Prometheus, not the system one
     basicAuth: false
     isDefault: true
     editable: true
     jsonData:
       httpMethod: POST
-      timeInterval: "15s"       # matches prometheus scrape_interval
+      timeInterval: "15s"
